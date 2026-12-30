@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nutrition Tracker</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a3431">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nutrition">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* Liquid Glass in forest greens. The palette names are from the supplied colour card. */
+:root {
+  color-scheme: dark;
+  --lichen: #9dc183; --sage: #bcb88a; --olive: #6b8e23; --fern: #4f7942; --jungle: #29ab87;
+  --leaf: #2e8b57; --pine: #01796f; --twilight: #223a50; --evergreen: #05472a; --bark: #4a2c2a;
+
+  --ink: #fff; --ink-2: rgb(255 255 255 / .8); --line: rgb(255 255 255 / .14);
+  --glass: rgb(255 255 255 / .1); --glass-hover: rgb(255 255 255 / .16);
+  --protein: var(--jungle); --carbs: var(--sage); --fat: var(--olive); --trend: var(--lichen);
+  --edge: rgb(255 255 255 / .4) rgb(255 255 255 / .1) rgb(255 255 255 / .1) rgb(255 255 255 / .3);
+  --depth: 0 10px 30px rgb(0 20 15 / .28), inset 0 1px 1px rgb(255 255 255 / .4);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; background: #0a3431; }
+body { margin: 0; color: var(--ink); font: 16px/1.4 system-ui, -apple-system, sans-serif; text-shadow: 0 1px 2px rgb(0 25 18 / .35); -webkit-tap-highlight-color: transparent; }
+button, input, select { font: inherit; color: inherit; text-shadow: inherit; }
+button { cursor: pointer; border: 0; background: none; touch-action: manipulation; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 28px; line-height: 1.2; }
+h2 { font-size: 17px; }
+/* Titles outside a card start on the same line as the text inside a card (16px + 1px border). */
+main > h1, .sheet-body > h2, .moment-head { padding-inline: 17px; }
+small, .muted { color: var(--ink-2); font-size: 14px; }
+
+/* ---- Background: slow light blobs. Soft gradients, not blur filters, to spare the battery. */
+.ambient { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(160deg, var(--twilight), #0a3431 45%, var(--evergreen)); }
+.ambient i { position: absolute; width: 95vmax; height: 95vmax; border-radius: 50%; opacity: .75; background: radial-gradient(closest-side, var(--c), transparent); animation: drift 38s ease-in-out infinite alternate; will-change: transform; }
+.ambient i:nth-child(1) { --c: var(--pine); left: -45vmax; top: -40vmax; }
+.ambient i:nth-child(2) { --c: var(--leaf); right: -55vmax; top: 5vmax; opacity: .5; animation-duration: 47s; animation-direction: alternate-reverse; }
+.ambient i:nth-child(3) { --c: var(--jungle); left: -40vmax; bottom: -50vmax; opacity: .38; animation-duration: 55s; }
+.ambient i:nth-child(4) { --c: var(--lichen); width: 50vmax; height: 50vmax; right: -20vmax; top: -22vmax; opacity: .2; animation-duration: 31s; }
+@keyframes drift { to { transform: translate3d(14vmax, 11vmax, 0) scale(1.18); } }
+
+/* ---- Glass surface */
+.card, .list, .fields, #tabs, .toast, dialog.ask {
+  background: linear-gradient(145deg, rgb(255 255 255 / .15), rgb(255 255 255 / .1) 45%);
+  border: 1px solid; border-color: var(--edge); box-shadow: var(--depth);
+  -webkit-backdrop-filter: blur(24px) saturate(150%) brightness(.72); backdrop-filter: blur(24px) saturate(150%) brightness(.72);
+}
+
+main { max-width: 560px; margin: auto; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 108px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#tabs { background-color: rgb(6 52 46 / .5); position: fixed; inset: auto 12px calc(env(safe-area-inset-bottom) + 10px); max-width: 536px; margin: auto; display: flex; padding: 5px; border-radius: 30px; }
+#tabs button { position: relative; overflow: hidden; flex: 1; min-height: 52px; border-radius: 24px; color: var(--ink-2); font-size: 12px; display: grid; justify-items: center; align-content: center; gap: 2px; }
+#tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#tabs [aria-current] { color: #fff; font-weight: 600; background: rgb(255 255 255 / .18); box-shadow: inset 0 1px 1px rgb(255 255 255 / .4); }
+
+.card { border-radius: 24px; padding: 16px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.btn { position: relative; overflow: hidden; width: 100%; min-height: 52px; border-radius: 26px; border: 1px solid; border-color: var(--edge); box-shadow: var(--depth); background: linear-gradient(120deg, var(--fern), var(--pine)); font-weight: 600; }
+.btn.plain { background: var(--glass); box-shadow: inset 0 1px 1px rgb(255 255 255 / .3); }
+.btn.danger, .btn.danger-fill { background: var(--bark); box-shadow: inset 0 1px 1px rgb(255 255 255 / .3); }
+.text-btn { position: relative; overflow: hidden; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--glass); box-shadow: inset 0 1px 1px rgb(255 255 255 / .3); font-size: 15px; line-height: 20px; white-space: nowrap; flex: none; }
+.strong { font-weight: 600; }
+.stack { display: grid; gap: 12px; }
+.empty { color: var(--ink-2); padding: 12px 17px; }
+.card > .empty { padding: 8px 0 0; }
+
+/* ---- Touch: brighter glass, a sheen that slides across, and a springy scale */
+.btn, .text-btn, .item, #tabs button, .segmented button, .day button { transition: transform .45s var(--spring), background-color .25s, filter .25s; }
+.btn::after, .text-btn::after, #tabs button::after, button.item::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
+  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / .28) 50%, transparent 70%);
+}
+.btn:active, .text-btn:active, #tabs button:active, .day button:active, .segmented button:active { transform: scale(.95); filter: brightness(1.2); }
+.btn:active::after, .text-btn:active::after, #tabs button:active::after, button.item:active::after { transform: translateX(110%); transition: transform .6s ease-out; }
+button.item:active { background: var(--glass-hover); }
+.card { transition: transform .5s var(--spring), background-color .3s; }
+@media (hover: hover) {
+  .btn:hover, .text-btn:hover, #tabs button:hover { transform: scale(1.025); filter: brightness(1.14); }
+  .btn:hover:active, .text-btn:hover:active, #tabs button:hover:active { transform: scale(.96); }
+  .btn:hover::after, .text-btn:hover::after, #tabs button:hover::after, button.item:hover::after { transform: translateX(110%); transition: transform .8s ease-out; }
+  button.item:hover { background: var(--glass-hover); }
+  main > .card:hover { transform: scale(1.006); background-color: rgb(255 255 255 / .04); }
+}
+
+.day { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
+.day button { height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--glass); box-shadow: inset 0 1px 1px rgb(255 255 255 / .4); }
+.day svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.day button:disabled { opacity: .3; }
+.day h1 { font-size: 24px; }
+
+.today { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 18px; align-items: center; }
+.ring { position: relative; }
+.ring svg { display: block; width: 100%; }
+.ring circle { fill: none; stroke-width: 12; }
+.ring-track { stroke: rgb(255 255 255 / .14); }
+.ring-fill { stroke: var(--lichen); stroke-linecap: round; }
+.ring-text { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; font-size: 12px; color: var(--ink-2); }
+.ring-text strong { font-size: 28px; line-height: 1.1; color: var(--ink); }
+.ring-left { color: var(--ink); font-weight: 600; }
+.macros { display: grid; gap: 14px; }
+.macro-top { display: flex; justify-content: space-between; align-items: center; font-variant-numeric: tabular-nums; font-size: 14px; margin-bottom: 5px; color: var(--ink-2); white-space: nowrap; }
+.macro-top b { color: var(--ink); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 6px; }
+.macro.protein { --c: var(--protein); } .macro.carbs { --c: var(--carbs); } .macro.fat { --c: var(--fat); }
+.track { height: 8px; border-radius: 4px; overflow: hidden; background: rgb(255 255 255 / .14); }
+.track div { height: 100%; border-radius: 4px; background: var(--c); }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.actions .btn { padding: 0 4px; font-size: 15px; white-space: nowrap; }
+.btn.food { background: var(--fern); } .btn.workout { background: var(--pine); } .btn.weight { background: var(--twilight); }
+.center { text-align: center; }
+.goal-sum { margin-top: 14px; font-size: 15px; color: var(--ink-2); } .goal-sum b { color: var(--ink); } .goal-sum small { display: block; }
+.track.learn { --c: var(--lichen); }
+details { margin-top: 14px; border-top: 1px solid var(--line); }
+summary { padding: 12px 0 0; font-weight: 600; cursor: pointer; min-height: 36px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 400; } td { text-align: right; }
+td.unit { width: 40px; padding-left: 6px; text-align: left; color: var(--ink-2); }
+.card > table { margin-block: -6px; } .card > * + table { margin-top: 4px; } .stack > * + table { margin-top: -4px; }
+th, td { padding: 7px 0; border-bottom: 1px solid var(--line); }
+tr:last-child > * { border-bottom: 0; }
+.sub th { padding-left: 14px; color: var(--ink-2); }
+
+.segmented { display: flex; background: rgb(0 25 18 / .28); border-radius: 22px; padding: 3px; box-shadow: inset 0 1px 3px rgb(0 20 15 / .4); }
+.segmented button { flex: 1; min-height: 40px; padding: 0 6px; border-radius: 19px; font-size: 14px; }
+.segmented [aria-pressed=true] { background: rgb(255 255 255 / .2); font-weight: 600; box-shadow: 0 2px 6px rgb(0 20 15 / .25), inset 0 1px 1px rgb(255 255 255 / .4); }
+.weight-now { font-size: 28px; line-height: 1.25; font-weight: 600; white-space: nowrap; }
+.forecast { margin-top: 6px; font-size: 15px; color: var(--ink-2); } .forecast b { color: var(--ink); }
+.chart-box { position: relative; margin: 12px 0 6px; }
+.chart { display: block; width: 100%; touch-action: pan-y; }
+.chart text { font-size: 11px; fill: var(--ink-2); }
+.grid { stroke: var(--line); } .cross { stroke: rgb(255 255 255 / .5); }
+.goal { stroke: rgb(255 255 255 / .8); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .goal-label { fill: var(--ink); }
+.weigh { fill: rgb(255 255 255 / .75); }
+.weigh-line { fill: none; stroke: rgb(255 255 255 / .8); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.trend { fill: none; stroke: var(--trend); stroke-width: 1.5; stroke-dasharray: 0 4; stroke-linejoin: round; stroke-linecap: round; }
+.tip { position: absolute; top: 4px; display: grid; background: rgb(6 44 38 / .94); border: 1px solid; border-color: var(--edge); border-radius: 14px; padding: 8px 12px; font-size: 13px; color: var(--ink-2); pointer-events: none; white-space: nowrap; }
+.tip b { color: var(--ink); }
+.legend { display: flex; gap: 14px; white-space: nowrap; font-size: 13px; color: var(--ink-2); }
+.legend i { display: inline-block; vertical-align: middle; margin-right: 6px; }
+.key-weigh { width: 18px; height: 1.5px; background: rgb(255 255 255 / .8); }
+.key-line { width: 18px; height: 2px; background: radial-gradient(circle, var(--trend) 0 .8px, transparent 1.1px) 0 50% / 4px 2px; }
+
+.list { border-radius: 22px; overflow: hidden; }
+.list > .item + .item { border-top: 1px solid var(--line); }
+.item { position: relative; overflow: hidden; width: 100%; min-height: 58px; padding: 9px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.item > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.item small { display: block; }
+.item > .value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.moment-head { display: flex; justify-content: space-between; align-items: center; padding-block: 4px 8px; font-variant-numeric: tabular-nums; }
+
+/* ---- Panels */
+dialog.sheet { width: 100%; max-width: 560px; height: 100%; max-height: 100%; margin: 0 auto; padding: 0; border: 0; color: var(--ink); overscroll-behavior: contain;
+  background: linear-gradient(160deg, rgb(34 58 80 / .8), rgb(6 52 46 / .84) 45%, rgb(5 71 42 / .84)); -webkit-backdrop-filter: blur(40px); backdrop-filter: blur(40px); }
+dialog.sheet[open] { animation: rise .45s cubic-bezier(.2, .9, .3, 1); }
+@keyframes rise { from { transform: translateY(40px); opacity: 0; } }
+/* The panel already blurs what is behind it; blurring again inside it costs speed and shows nothing. */
+dialog.sheet :is(.card, .list, .fields) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+dialog::backdrop { background: rgb(0 20 15 / .5); }
+dialog.ask { width: calc(100% - 48px); max-width: 360px; padding: 20px; border-radius: 28px; color: var(--ink); background-color: rgb(6 52 46 / .8); }
+dialog.ask[open] { display: grid; gap: 12px; animation: pop .4s var(--spring); }
+@keyframes pop { from { transform: scale(.9); opacity: 0; } }
+.sheet-head { position: sticky; top: 0; z-index: 2; background: rgb(10 48 48 / .72); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 84px 1fr 84px; align-items: center; text-align: center; padding: calc(env(safe-area-inset-top) + 6px) 12px 6px; }
+.sheet-head h2 { line-height: 20px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.sheet-head .text-btn:first-child { justify-self: start; } .sheet-head .text-btn:last-child { justify-self: end; }
+.sheet-head .strong { background: linear-gradient(120deg, var(--fern), var(--pine)); }
+.sheet-body { padding: 16px 16px calc(env(safe-area-inset-bottom) + 32px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.fields { border-radius: 22px; padding: 4px 16px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) var(--box, 132px); align-items: center; column-gap: 12px; min-height: 54px; padding: 5px 0; }
+.field + .field { border-top: 1px solid var(--line); }
+.field small { grid-column: 1 / -1; padding: 8px 0 6px; }
+.field:not(.wide) > :nth-child(2) { width: 100%; text-align: right; text-align-last: right; }
+.field.wide { grid-template-columns: 1fr; padding: 10px 0; row-gap: 4px; }
+.field.sub label { padding-left: 14px; color: var(--ink-2); }
+input, select { min-height: 44px; border: 1px solid rgb(255 255 255 / .42); border-radius: 14px; background: rgb(0 25 18 / .28); padding: 0 12px; max-width: 100%; box-shadow: inset 0 1px 3px rgb(0 20 15 / .35); }
+select { -webkit-appearance: none; appearance: none; padding-right: 32px; text-overflow: ellipsis; background: rgb(0 25 18 / .28) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 10px center / 16px no-repeat; }
+input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; height: 46px; padding: 0 10px; font-size: 16px; }
+input[type=date]::-webkit-date-and-time-value { text-align: right; margin: 0; }
+input[type=date]::-webkit-calendar-picker-indicator { margin-left: 0; padding: 0; width: 14px; }
+input:focus-visible, select:focus-visible { outline-offset: -1px; }
+option { background: #0a3431; color: #fff; }
+::placeholder { color: rgb(255 255 255 / .75); opacity: 1; }
+.search { border-radius: 22px; padding: 0 18px; }
+.field.wide input, .field.wide select, .search { width: 100%; }
+input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.error { background: var(--bark); border: 1px solid; border-color: var(--edge); border-radius: 16px; padding: 10px 14px; font-weight: 600; }
+.error:empty { display: none; }
+.amount { display: flex; gap: 10px; } .amount input { flex: 1; min-width: 0; font-size: 22px; } .amount select { flex: 1; min-width: 0; }
+
+.toast { position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 86px); width: max-content; max-width: calc(100% - 32px); background-color: rgb(6 52 46 / .85); border-radius: 24px; padding: 6px 18px; min-height: 48px; display: flex; align-items: center; gap: 16px; }
+.toast button { min-height: 44px; font-weight: 600; text-decoration: underline; }
+
+@media (max-width: 350px) { :root { --box: 100px; } .field select { padding: 0 26px 0 8px; background-position: right 7px center; font-size: 15px; } .field { font-size: 15px; } .row { gap: 8px; } .legend { gap: 8px; font-size: 12px; } .legend i { width: 14px; margin-right: 4px; } .card .text-btn { padding: 0 10px; font-size: 14px; } .actions .btn { font-size: 13px; } .today { grid-template-columns: 1fr; } .ring { width: 144px; margin: auto; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .card, .list, .fields, #tabs, .toast, dialog.ask, dialog.sheet, .sheet-head { background: #0c3d38; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+</style>
+</head>
+<body>
+<div class="ambient" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<main id="main"></main>
+<nav id="tabs" aria-label="Main"></nav>
+<script type="module">
+// ---------- core.js
+const $core = (() => {
+// Pure calculations: no screen or storage code, so everything here can be tested.
+
+const NUTRIENTS = [
+  { key: 'kcal', label: 'Calories', unit: 'kcal' },
+  { key: 'fat', label: 'Fat', unit: 'g' },
+  { key: 'satFat', label: 'Saturated fat', unit: 'g', sub: true },
+  { key: 'carbs', label: 'Carbs', unit: 'g' },
+  { key: 'sugar', label: 'Sugar', unit: 'g', sub: true },
+  { key: 'fibre', label: 'Fibre', unit: 'g' },
+  { key: 'protein', label: 'Protein', unit: 'g' },
+  { key: 'salt', label: 'Salt', unit: 'g' },
+];
+
+const MOMENTS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
+
+function momentForHour(h) {
+  if (h >= 4 && h < 11) return 'Breakfast';
+  if (h >= 11 && h < 15) return 'Lunch';
+  if (h >= 17 && h < 21) return 'Dinner';
+  return 'Snacks';
+}
+
+// ---- Numbers. Accepts "3,5" as well as "3.5". Empty -> null, invalid -> NaN.
+function parseNum(text) {
+  const s = String(text ?? '').trim().replace(',', '.');
+  if (s === '') return null;
+  return /^\d*\.?\d+$|^\d+\.$/.test(s) ? Number(s) : NaN;
+}
+
+function fmt(n, decimals = 1) {
+  return (Math.round(n * 10 ** decimals) / 10 ** decimals + 0)
+    .toLocaleString('en-GB', { maximumFractionDigits: decimals });
+}
+
+// A fixed number of decimals, so that numbers under each other line up: 85.0 under 84.5.
+function fmtFixed(n, decimals = 1) {
+  return (Math.round(n * 10 ** decimals) / 10 ** decimals + 0)
+    .toLocaleString('en-GB', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+function fmtNutrient(key, n) {
+  return fmtFixed(n, key === 'kcal' ? 0 : key === 'salt' ? 2 : 1);
+}
+
+// ---- Dates are local 'YYYY-MM-DD' strings.
+function dateKey(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function dayNumber(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+}
+function keyFromDay(n) {
+  return new Date(n * 86400000).toISOString().slice(0, 10);
+}
+const addDays = (key, n) => keyFromDay(dayNumber(key) + n);
+
+// ---- Nutrients
+function zero() {
+  return Object.fromEntries(NUTRIENTS.map((n) => [n.key, 0]));
+}
+function scale(nutrients, factor) {
+  return Object.fromEntries(NUTRIENTS.map((n) => [n.key, (nutrients[n.key] || 0) * factor]));
+}
+function sum(list) {
+  const total = zero();
+  for (const x of list) for (const n of NUTRIENTS) total[n.key] += x[n.key] || 0;
+  return total;
+}
+// Food values are stored per 100 g/ml.
+const foodNutrients = (food, amount) => scale(food, amount / 100);
+
+function mealTotals(meal, foodsById) {
+  const rows = meal.items.filter((i) => foodsById.has(i.foodId));
+  const total = sum(rows.map((i) => foodNutrients(foodsById.get(i.foodId), i.amount)));
+  const rawWeight = rows.reduce((s, i) => s + i.amount, 0);
+  // Water evaporates while cooking, so a weighed finished dish beats the raw sum.
+  const weight = meal.cookedWeight || rawWeight;
+  return { total, rawWeight, weight, perServing: scale(total, 1 / meal.servings) };
+}
+
+// Units a food or meal can be logged in. `nutrients` is for one unit.
+function unitsFor(kind, item, foodsById) {
+  if (kind === 'food') {
+    const units = [{ id: 'base', label: item.unit, nutrients: scale(item, 1 / 100), start: 100, size: 1 }];
+    if (item.portionSize) {
+      units.unshift({
+        id: 'portion', label: item.portionName || 'portion',
+        nutrients: foodNutrients(item, item.portionSize), start: 1, size: item.portionSize,
+      });
+    }
+    return units;
+  }
+  const t = mealTotals(item, foodsById);
+  const units = [{ id: 'serving', label: 'serving', nutrients: t.perServing, start: 1, size: t.weight / item.servings }];
+  if (t.weight) units.push({ id: 'base', label: 'g', nutrients: scale(t.total, 1 / t.weight), start: Math.round(t.weight / item.servings), size: 1 });
+  return units;
+}
+
+function amountText(qty, unitLabel) {
+  if (unitLabel === 'g' || unitLabel === 'ml') return `${fmt(qty)} ${unitLabel}`;
+  return `${fmt(qty, 2)} × ${unitLabel}`;
+}
+
+function validateFood(f) {
+  if (!f.name) return 'Give the food a name.';
+  for (const n of NUTRIENTS) {
+    if (Number.isNaN(f[n.key])) return `${n.label} is not a valid number.`;
+  }
+  for (const [key, label] of [['kcal', 'calories'], ['fat', 'fat'], ['carbs', 'carbs'], ['protein', 'protein']]) {
+    if (f[key] == null) return `Fill in ${label} (0 is fine).`;
+  }
+  if (f.kcal > 900) return 'Calories cannot be more than 900 per 100. Did you enter kJ?';
+  if ((f.satFat || 0) > f.fat) return 'Saturated fat cannot be more than fat.';
+  if ((f.sugar || 0) > f.carbs) return 'Sugar cannot be more than carbs.';
+  const mass = f.fat + f.carbs + f.protein + (f.fibre || 0) + (f.salt || 0);
+  if (f.unit === 'g' && mass > 102) return 'These nutrients add up to more than 100 g per 100 g.';
+  if (Number.isNaN(f.portionSize) || f.portionSize === 0) return 'Portion size must be more than 0.';
+  if (f.portionName && !f.portionSize) return `Fill in how much one ${f.portionName} is.`;
+  return null;
+}
+
+// ---- Goals
+const PACES = [0, 0.25, 0.5, 0.75];
+
+const healthyMinWeight = (heightCm) => 18.5 * (heightCm / 100) ** 2;
+
+// Resting burn (Mifflin-St Jeor).
+function restingBurn({ sex, birthYear, height }, weightKg, year) {
+  return 10 * weightKg + 6.25 * height - 5 * (year - birthYear) + (sex === 'male' ? 5 : -161);
+}
+
+// Goals for a day without a workout. `baseline` is what the body burns on such a day.
+function calcTargets(profile, weightKg, baseline) {
+  const { sex, height, pace, goalWeight } = profile;
+  const reached = weightKg <= goalWeight;
+  const wanted = baseline - (reached ? 0 : (pace * KCAL_PER_KG) / 7);
+  const floor = sex === 'male' ? 1500 : 1200;
+  // The floor only limits the deficit; it never pushes someone above their baseline.
+  const limited = wanted < floor && !reached && pace > 0;
+  const kcal = Math.round((limited ? Math.min(floor, baseline) : wanted) / 10) * 10;
+  // Protein on body weight, capped at the weight for BMI 25.
+  const protein = Math.round(1.6 * Math.min(weightKg, 25 * (height / 100) ** 2));
+  const fat = Math.round((kcal * 0.3) / 9);
+  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  return { kcal, protein, carbs, fat, limited, reached };
+}
+
+// Workout calories come on top for that day. Protein, carbs and fat all grow by the same percentage.
+function addWorkout(goal, kcal) {
+  const f = (goal.kcal + kcal) / goal.kcal;
+  return { ...goal, kcal: goal.kcal + kcal, protein: goal.protein * f, carbs: goal.carbs * f, fat: goal.fat * f };
+}
+
+// ---- Learning the baseline: what the body burns on a day without a workout.
+// Energy balance: baseline = eaten - workouts + energy taken from the body's reserves.
+const KCAL_PER_KG = 7700;
+const LEARN = { days: 28, minComplete: 14, minWeighIns: 4, minSpan: 12 };
+const START_FACTOR = 1.3; // cautious first estimate: resting burn x 1.3
+const START_SD = 250;     // how far (kcal) that estimate is typically off
+const CHANGE_SD = 100;    // how much (kcal) someone's burn can change from month to month
+const SCALE_SD = 0.7;     // normal day-to-day swing of the scale (kg)
+
+// One estimate, from the 4 weeks up to `end` (a day number). `complete`: Map day -> { eaten, workout }.
+function estimate(complete, weights, end, resting) {
+  const days = [...complete].filter(([d]) => d > end - LEARN.days && d <= end);
+  if (days.length < LEARN.minComplete) return { days: days.length };
+  const first = Math.min(...days.map(([d]) => d)), last = Math.max(...days.map(([d]) => d));
+  const w = weights.filter((p) => p.day >= first && p.day <= Math.min(last + 1, end));
+  if (w.length < LEARN.minWeighIns || w.at(-1).day - w[0].day < LEARN.minSpan) return { days: days.length, needsWeighIns: true };
+  const mean = (list, f) => list.reduce((a, x) => a + f(x), 0) / list.length;
+  const mx = mean(w, (p) => p.day), my = mean(w, (p) => p.kg);
+  const spread = w.reduce((a, p) => a + (p.day - mx) ** 2, 0);
+  const slope = w.reduce((a, p) => a + (p.day - mx) * (p.kg - my), 0) / spread;
+  const measured = mean(days, ([, d]) => d.eaten - d.workout) - slope * KCAL_PER_KG;
+  // Start from what the 4 weeks before this taught us, or else from the first estimate.
+  // Few weigh-ins or a short period say little, so then that starting point keeps more weight.
+  const before = estimate(complete, weights, end - LEARN.days, resting);
+  const prior = before.factor ? { factor: before.factor, sd: Math.hypot(before.sd, CHANGE_SD) } : { factor: START_FACTOR, sd: START_SD };
+  const noise = (KCAL_PER_KG * SCALE_SD) / Math.sqrt(spread);
+  const trust = prior.sd ** 2 / (prior.sd ** 2 + noise ** 2);
+  const factor = prior.factor + trust * (measured / resting(my) - prior.factor);
+  return { days: days.length, factor: Math.min(2.2, Math.max(1, factor)), sd: Math.sqrt(1 - trust) * prior.sd };
+}
+
+function learnBaseline({ profile, weights, log, workouts, days, today: todayKey }) {
+  const pts = weightTrend(weights);
+  if (!pts.length) return null;
+  const today = dayNumber(todayKey), year = Number(todayKey.slice(0, 4));
+  const resting = (kg) => restingBurn(profile, kg, year);
+  const complete = new Map();
+  for (const d of days) if (d.complete) complete.set(dayNumber(d.date), { eaten: 0, workout: 0 });
+  for (const e of log) { const d = complete.get(dayNumber(e.date)); if (d) d.eaten += e.nutrients.kcal; }
+  for (const w of workouts) { const d = complete.get(dayNumber(w.date)); if (d) d.workout += w.kcal; }
+  for (const [k, d] of complete) if (!d.eaten) complete.delete(k);
+
+  const now = estimate(complete, pts, today, resting);
+  const result = { days: now.days, needsWeighIns: now.needsWeighIns, learned: false, factor: START_FACTOR };
+  // After a break (a holiday, say) keep using what was learned last.
+  const ends = [...complete.keys()].filter((d) => d <= today).sort((a, b) => b - a);
+  const end = ends.find((d) => estimate(complete, pts, d, resting).factor);
+  if (end) {
+    const latest = estimate(complete, pts, end, resting);
+    // The average of a week of estimates: moves in small steps, also right after learning started.
+    let total = 0;
+    for (let i = 0; i < 7; i++) total += estimate(complete, pts, end - i, resting).factor ?? START_FACTOR;
+    Object.assign(result, { learned: true, days: latest.days, needsWeighIns: false, factor: total / 7, until: end < today - 7 ? keyFromDay(end) : null });
+  }
+  return { ...result, kcal: Math.round((result.factor * resting(pts.at(-1).trend)) / 10) * 10 };
+}
+
+// ---- Weight trend: exponential smoothing that allows for skipped days.
+function weightTrend(weights) {
+  const sorted = [...weights].sort((a, b) => (a.date < b.date ? -1 : 1));
+  let trend = null, prev = null;
+  return sorted.map((w) => {
+    const day = dayNumber(w.date);
+    trend = trend === null ? w.kg : trend + (1 - Math.exp(-(day - prev) / 7)) * (w.kg - trend);
+    prev = day;
+    return { date: w.date, day, kg: w.kg, trend };
+  });
+}
+
+// When will the goal weight be reached? Uses the real pace of the last 4 weeks (straight line
+// through the weigh-ins). With too few weigh-ins it uses the planned pace in kg per week.
+function goalForecast(weights, goalKg, plannedPace, todayKey) {
+  const all = weightTrend(weights);
+  if (!all.length || !goalKg) return null;
+  const today = dayNumber(todayKey), trend = all.at(-1).trend;
+  if (trend <= goalKg) return { status: 'reached' };
+  const pts = all.filter((p) => p.day > today - 28 && p.day <= today);
+  let kg = trend, pace = plannedPace, basis = 'plan';
+  if (pts.length >= 4 && pts.at(-1).day - pts[0].day >= 14) {
+    const mx = pts.reduce((a, p) => a + p.day, 0) / pts.length;
+    const my = pts.reduce((a, p) => a + p.kg, 0) / pts.length;
+    const slope = pts.reduce((a, p) => a + (p.day - mx) * (p.kg - my), 0) / pts.reduce((a, p) => a + (p.day - mx) ** 2, 0);
+    pace = -slope * 7;
+    kg = my + slope * (today - mx);
+    basis = 'actual';
+  }
+  if (!(pace >= 0.05)) return { status: 'not-losing', basis };
+  const days = Math.max(1, Math.ceil(((kg - goalKg) / pace) * 7));
+  return days > 730 ? { status: 'far', basis, pace } : { status: 'date', basis, pace, date: keyFromDay(today + days) };
+}
+
+function niceTicks(min, max, count = 4) {
+  const raw = (max - min) / count || 1;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const ticks = [];
+  for (let i = Math.floor(min / step); i <= Math.ceil(max / step); i++) ticks.push(+(i * step).toFixed(6));
+  return ticks;
+}
+
+// ---- Backup
+const STORES = ['foods', 'meals', 'log', 'weights', 'settings', 'workouts', 'days'];
+const BACKUP_VERSION = 2;
+// Backups from before workouts existed do not have these lists yet.
+const upgradeBackup = (data) => (data?.version === 1 ? { ...data, version: 2, workouts: [], days: [] } : data);
+function checkBackup(data) {
+  const num = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+  const date = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x);
+  if (!data || data.app !== 'nutrition-tracker') return 'This is not a Nutrition Tracker backup.';
+  if (data.version !== BACKUP_VERSION) return 'This backup was made by a newer version of the app.';
+  if (!STORES.every((s) => Array.isArray(data[s]))) return 'This backup is incomplete.';
+  const ok =
+    data.foods.every((f) => f?.id && typeof f.name === 'string' && num(f.kcal)) &&
+    data.meals.every((m) => m?.id && typeof m.name === 'string' && m.servings > 0 && Array.isArray(m.items) && m.items.every((i) => i?.foodId && num(i.amount))) &&
+    data.log.every((l) => l?.id && date(l.date) && MOMENTS.includes(l.moment) && l.qty > 0 && num(l.nutrients?.kcal)) &&
+    data.weights.every((w) => w && date(w.date) && w.kg > 0) &&
+    data.workouts.every((w) => w?.id && date(w.date) && w.kcal > 0) &&
+    data.days.every((d) => d && date(d.date)) &&
+    data.settings.every((s) => s?.id);
+  return ok ? null : 'This backup is damaged.';
+}
+
+return { NUTRIENTS, MOMENTS, momentForHour, parseNum, fmt, fmtFixed, fmtNutrient, dateKey, dayNumber, keyFromDay, addDays, zero, scale, sum, foodNutrients, mealTotals, unitsFor, amountText, validateFood, PACES, healthyMinWeight, restingBurn, calcTargets, addWorkout, KCAL_PER_KG, LEARN, learnBaseline, weightTrend, goalForecast, niceTicks, STORES, BACKUP_VERSION, upgradeBackup, checkBackup };
+})();
+
+// ---------- db.js
+const $db = (() => {
+// The database on the phone (IndexedDB). Everything is also kept in memory in `state`.
+const { STORES } = $core;
+
+const KEY = { weights: 'date', days: 'date' };
+const state = Object.fromEntries(STORES.map((s) => [s, new Map()]));
+let db;
+let memoryOnly = false;
+// Only for the online test version, where the browser may not allow storage.
+const useMemoryOnly = () => { memoryOnly = true; };
+
+const done = (tx) => new Promise((res, rej) => {
+  tx.oncomplete = () => res();
+  tx.onabort = tx.onerror = () => rej(tx.error);
+});
+
+async function open() {
+  db = await new Promise((res, rej) => {
+    const r = indexedDB.open('nutrition-tracker', 2);
+    r.onupgradeneeded = () => STORES.filter((s) => !r.result.objectStoreNames.contains(s)).forEach((s) => r.result.createObjectStore(s, { keyPath: KEY[s] || 'id' }));
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.onblocked = () => rej(new Error('An older version of the app is still open'));
+  });
+  db.onversionchange = () => db.close(); // lets a newer version of the app update the database
+  const tx = db.transaction(STORES);
+  const reqs = STORES.map((s) => [s, tx.objectStore(s).getAll()]);
+  await done(tx);
+  for (const [s, r] of reqs) fill(s, r.result);
+}
+
+function fill(store, rows) {
+  state[store].clear();
+  for (const row of rows) state[store].set(row[KEY[store] || 'id'], row);
+}
+
+async function put(store, row) {
+  if (!memoryOnly) {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).put(row);
+    await done(tx);
+  }
+  state[store].set(row[KEY[store] || 'id'], row);
+}
+
+async function remove(store, id) {
+  if (!memoryOnly) {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).delete(id);
+    await done(tx);
+  }
+  state[store].delete(id);
+}
+
+function dump() {
+  return Object.fromEntries(STORES.map((s) => [s, [...state[s].values()]]));
+}
+
+// One transaction: either the whole backup is restored or nothing changes.
+async function replaceAll(data) {
+  if (memoryOnly) return STORES.forEach((s) => fill(s, data[s]));
+  const tx = db.transaction(STORES, 'readwrite');
+  const finished = done(tx);
+  try {
+    for (const s of STORES) {
+      tx.objectStore(s).clear();
+      for (const row of data[s]) tx.objectStore(s).put(row);
+    }
+  } catch (e) {
+    finished.catch(() => {});
+    tx.abort();
+    throw e;
+  }
+  await finished;
+  for (const s of STORES) fill(s, data[s]);
+}
+
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+return { state, useMemoryOnly, open, put, remove, dump, replaceAll, newId };
+})();
+
+// ---------- ui.js
+const $ui = (() => {
+// Small helpers for building screens. Text always goes in as text, never as HTML.
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  apply(el, props);
+  add(el, children);
+  return el;
+}
+function s(tag, props = {}, ...children) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  apply(el, props);
+  add(el, children);
+  return el;
+}
+function apply(el, props) {
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+}
+function add(el, children) {
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c);
+}
+
+// A full-height panel. `build(close)` returns the content; `action` is the button at the top right.
+function sheet(title, build, action) {
+  const dlg = h('dialog', { class: 'sheet', 'aria-label': title });
+  const close = () => { dlg.close(); };
+  dlg.addEventListener('close', () => dlg.remove());
+  const body = h('div', { class: 'sheet-body' });
+  const form = h('form', {
+    novalidate: true,
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (!action || form.dataset.busy) return;
+      form.dataset.busy = '1'; // a double tap must not save twice
+      try { await action.run(close); } finally { delete form.dataset.busy; }
+    },
+  },
+    h('header', { class: 'sheet-head' },
+      h('button', { type: 'button', class: 'text-btn', onclick: close }, action ? 'Cancel' : 'Close'),
+      h('h2', {}, title),
+      action ? h('button', { type: 'submit', class: 'text-btn strong' }, action.label) : h('span')),
+    body);
+  add(body, [build(close)]);
+  dlg.append(form);
+  document.body.append(dlg);
+  dlg.showModal();
+  return dlg;
+}
+
+let field_n = 0;
+function field(label, input, hint) {
+  const id = (input.id ||= `f${++field_n}`);
+  return h('div', { class: 'field' }, h('label', { for: id }, label), input, hint && h('small', {}, hint));
+}
+function numInput(value, attrs = {}) {
+  return h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', class: 'num', value: value == null ? '' : String(value), ...attrs });
+}
+function select(options, value, onchange) {
+  const el = h('select', {}, options.map(([v, l]) => h('option', { value: v }, l)));
+  el.value = value;
+  if (onchange) el.addEventListener('change', () => onchange(el.value));
+  return el;
+}
+function segmented(label, options, value, onchange) {
+  const box = h('div', { class: 'segmented', role: 'group', 'aria-label': label });
+  const draw = (v) => box.replaceChildren(...options.map(([id, text]) =>
+    h('button', { type: 'button', 'aria-pressed': String(id === v), onclick: () => { draw(id); onchange(id); } }, text)));
+  draw(value);
+  return box;
+}
+
+let toastTimer;
+function toast(text, action) {
+  // Wait a moment, so a panel that is just closing is gone before we pick where to show it.
+  setTimeout(() => {
+    document.querySelector('.toast')?.remove();
+    const el = h('div', { class: 'toast', role: 'status' }, h('span', {}, text),
+      action && h('button', { type: 'button', onclick: () => { el.remove(); action.run(); } }, action.label));
+    // An open dialog covers the page, so the message has to go inside it.
+    ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.remove(), action ? 6000 : 3000);
+  });
+}
+
+// Asks a yes/no question inside the app. Resolves to true or false.
+function ask(text, yes) {
+  return new Promise((resolve) => {
+    const dlg = h('dialog', { class: 'ask', 'aria-label': yes });
+    const answer = (v) => () => { dlg.returnValue = v; dlg.close(v); };
+    dlg.append(h('p', {}, text),
+      h('button', { type: 'button', class: 'btn danger-fill', onclick: answer('yes') }, yes),
+      h('button', { type: 'button', class: 'btn plain', autofocus: true, onclick: answer('no') }, 'Cancel'));
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue === 'yes'); });
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+}
+
+return { h, s, sheet, field, numInput, select, segmented, toast, ask };
+})();
+
+// ---------- charts.js
+const $charts = (() => {
+const { h, s } = $ui;
+const { fmt, niceTicks, dayNumber, keyFromDay, weightTrend } = $core;
+
+const shortDate = (key, year) => new Date(key + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) });
+
+function calorieRing(eaten, target) {
+  const r = 62, c = 2 * Math.PI * r;
+  const part = target ? Math.min(1, eaten / target) : 0;
+  const left = target ? Math.round(target) - Math.round(eaten) : 0;
+  const text = target ? `${fmt(Math.abs(left), 0)} kcal ${left >= 0 ? 'left' : 'over'}` : 'eaten';
+  return h('div', { class: 'ring' },
+    s('svg', { viewBox: '4 4 136 136', role: 'img', 'aria-label': `${fmt(eaten, 0)} kcal eaten${target ? ` of ${fmt(target, 0)}, ${text}` : ''}` },
+      s('circle', { cx: 72, cy: 72, r, class: 'ring-track' }),
+      part > 0 && s('circle', { cx: 72, cy: 72, r, class: 'ring-fill', transform: 'rotate(-90 72 72)', 'stroke-dasharray': `${part * c} ${c}` })),
+    h('div', { class: 'ring-text', 'aria-hidden': 'true' },
+      h('strong', {}, fmt(eaten, 0)),
+      h('span', {}, target ? `of ${fmt(target, 0)} kcal` : 'kcal'),
+      h('span', { class: 'ring-left' }, target ? text : 'eaten')));
+}
+
+function macroBar(key, label, eaten, target) {
+  return h('div', { class: `macro ${key}` },
+    h('div', { class: 'macro-top' }, h('span', {}, h('i', { class: 'dot' }), label),
+      h('span', {}, h('b', {}, fmt(eaten, 0)), target ? ` / ${fmt(target, 0)} g` : ' g')),
+    h('div', { class: 'track', 'aria-hidden': 'true' },
+      eaten > 0 && h('div', { style: `width:${target ? Math.min(100, (eaten / target) * 100) : 0}%` })));
+}
+
+// Weigh-ins as a plain line, the smoothed trend as a dotted line, the goal as a dashed line.
+function weightChart(weights, goal, rangeDays, todayKey) {
+  const all = weightTrend(weights);
+  const today = dayNumber(todayKey);
+  const from = rangeDays ? today - rangeDays + 1 : all[0].day;
+  const pts = all.filter((p) => p.day >= from);
+  if (!pts.length) return { el: h('p', { class: 'empty' }, 'No weigh-ins in this period.'), pts };
+
+  const W = 340, H = 210, L = 30, R = 1, T = 12, B = 24;
+  const x0 = from, x1 = Math.max(today, pts.at(-1).day, x0 + 7);
+  const vals = pts.flatMap((p) => [p.kg, p.trend]).concat(goal ? [goal] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 2) { const m = (hi + lo) / 2; lo = m - 1; hi = m + 1; }
+  const ticks = niceTicks(lo, hi);
+  const [y0, y1] = [ticks[0], ticks.at(-1)];
+  const x = (d) => L + ((d - x0) / (x1 - x0)) * (W - L - R);
+  const y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+
+  const svg = s('svg', {
+    viewBox: `0 0 ${W} ${H}`, role: 'img', class: 'chart', tabindex: '0',
+    'aria-label': `Weight from ${shortDate(pts[0].date)} to ${shortDate(pts.at(-1).date)}: trend went from ${fmt(pts[0].trend)} to ${fmt(pts.at(-1).trend)} kg.${goal ? ` Goal ${fmt(goal)} kg.` : ''}`,
+  });
+  for (const t of ticks) {
+    svg.append(s('line', { x1: L, x2: W - R, y1: y(t), y2: y(t), class: 'grid' }),
+      s('text', { x: 0, y: y(t) + 4 }, fmt(t)));
+  }
+  const longSpan = x1 - x0 > 330;
+  [[x0, 'start'], [Math.round((x0 + x1) / 2), 'middle'], [x1, 'end']].forEach(([d, a]) =>
+    svg.append(s('text', { x: x(d), y: H - 5, 'text-anchor': a }, shortDate(keyFromDay(d), longSpan))));
+  if (goal) {
+    svg.append(s('line', { x1: L, x2: W - R, y1: y(goal), y2: y(goal), class: 'goal' }));
+  }
+  const path = (key) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.day).toFixed(1)},${y(p[key]).toFixed(1)}`).join('');
+  if (pts.length > 1) svg.append(s('path', { class: 'weigh-line', d: path('kg') }));
+  else svg.append(s('circle', { cx: x(pts[0].day), cy: y(pts[0].kg), r: 3, class: 'weigh' })); // one weigh-in cannot make a line
+  if (pts.length > 1) svg.append(s('path', { class: 'trend', d: path('trend') }));
+  if (goal) {
+    // Put the label on the side of the line that has room.
+    const ly = y(goal) > H - B - 18 ? y(goal) - 6 : y(goal) + 14;
+    svg.append(s('text', { x: L + 4, y: ly, class: 'goal-label' }, `Goal ${fmt(goal)} kg`));
+  }
+  const cross = s('line', { y1: T, y2: H - B, class: 'cross', visibility: 'hidden' });
+  svg.append(cross);
+
+  const tip = h('div', { class: 'tip', hidden: true });
+  const box = h('div', { class: 'chart-box' }, svg, tip);
+  let at = pts.length - 1;
+  const show = (i) => {
+    at = i;
+    const p = pts[i], px = x(p.day);
+    cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
+    tip.replaceChildren(h('span', {}, shortDate(p.date, true)),
+      h('span', {}, h('b', {}, `${fmt(p.kg)} kg`), ' weighed'), h('span', {}, h('b', {}, `${fmt(p.trend)} kg`), ' trend'),
+      ...(goal ? [h('span', {}, h('b', {}, `${fmt(goal)} kg`), ' goal')] : []));
+    tip.hidden = false;
+    tip.style.left = `${(px / W) * 100}%`;
+    tip.style.transform = `translateX(${px > W / 2 ? 'calc(-100% - 10px)' : '10px'})`;
+  };
+  const hide = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+  const nearest = (e) => {
+    const r = svg.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * W;
+    show(pts.reduce((best, p, i) => (Math.abs(x(p.day) - px) < Math.abs(x(pts[best].day) - px) ? i : best), 0));
+  };
+  svg.addEventListener('pointerdown', nearest);
+  svg.addEventListener('pointermove', nearest);
+  svg.addEventListener('pointerleave', hide);
+  svg.addEventListener('blur', hide);
+  svg.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) { e.preventDefault(); show(Math.max(0, Math.min(pts.length - 1, tip.hidden ? at : at + step))); }
+  });
+  return { el: box, pts };
+}
+
+return { shortDate, calorieRing, macroBar, weightChart };
+})();
+
+// ---------- app.js
+const C = $core;
+const db = $db;
+const { state, newId } = $db;
+const { h, s, sheet, field, numInput, select, segmented, toast, ask } = $ui;
+const { calorieRing, macroBar, weightChart, shortDate } = $charts;
+
+const preview = globalThis.nutritionPreview; // only set in the online test version
+let tab = 'home';
+let today = C.dateKey();
+let day = today;
+let range = 90;
+const search = { foods: '', meals: '' };
+
+const byName = (a, b) => a.name.localeCompare(b.name);
+const profile = () => state.settings.get('profile');
+const custom = () => state.settings.get('customTargets');
+const latestWeight = () => [...state.weights.values()].sort((a, b) => (a.date < b.date ? 1 : -1))[0]?.kg;
+const trendWeight = () => C.weightTrend([...state.weights.values()]).at(-1)?.trend;
+// What the app has learned about this body. Kept until the next change, because it reads the whole log.
+let learnedMemo;
+const learned = () => (learnedMemo ??= profile() && trendWeight()
+  ? C.learnBaseline({ profile: profile(), weights: [...state.weights.values()], log: state.log.values(), workouts: state.workouts.values(), days: state.days.values(), today })
+  : null);
+const calculated = () => (learned() ? C.calcTargets(profile(), trendWeight(), learned().kcal) : null);
+// Until the baseline is learned, only half of a workout counts.
+const workoutsOn = (date) => [...state.workouts.values()].filter((w) => w.date === date).sort((a, b) => a.created - b.created);
+const workoutCredit = (kcal) => Math.round(learned()?.learned ? kcal : kcal / 2);
+const targets = () => custom() || calculated();
+const matches = (item, q) => item.name.toLowerCase().includes(q.trim().toLowerCase());
+const plural = (n, word) => `${C.fmt(n)} ${word}${n === 1 ? '' : 's'}`;
+
+// Every save goes through here, so a storage failure is never silent.
+async function save(fn) {
+  try {
+    await fn();
+    render();
+    return true;
+  } catch (e) {
+    console.error(e);
+    toast('Saving failed. Your last change was not stored.');
+    return false;
+  }
+}
+
+// ---------- Shared pieces
+// Three columns: name, number, unit.
+function valueTable(rows) {
+  return h('table', {}, h('tbody', {}, rows.map(([label, value, unit, sub]) =>
+    h('tr', { class: sub ? 'sub' : null }, h('th', { scope: 'row' }, label), h('td', {}, value), h('td', { class: 'unit' }, unit)))));
+}
+const nutrientTable = (n) => valueTable(C.NUTRIENTS.map((x) => [x.label, C.fmtNutrient(x.key, n[x.key]), x.unit, x.sub]));
+function itemRow(name, detail, value, onclick) {
+  return h('button', { type: 'button', class: 'item', onclick }, h('span', {}, name, detail && h('small', {}, detail)), h('span', { class: 'value' }, value));
+}
+const foodRow = (f, onclick) => itemRow(f.name, `per 100 ${f.unit}`, `${C.fmt(f.kcal, 0)} kcal`, onclick);
+const mealRow = (m, onclick) => itemRow(m.name, `Meal, per serving`, `${C.fmt(C.mealTotals(m, state.foods).perServing.kcal, 0)} kcal`, onclick);
+
+// ---------- Home
+const chevron = (d) => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d }));
+function dayTitle() {
+  if (day === today) return 'Today';
+  if (day === C.addDays(today, -1)) return 'Yesterday';
+  return new Date(day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+function home() {
+  const entries = [...state.log.values()].filter((e) => e.date === day).sort((a, b) => a.created - b.created);
+  const total = C.sum(entries.map((e) => e.nutrients));
+  const rest = targets();
+  const workouts = workoutsOn(day);
+  const burnt = workouts.reduce((a, w) => a + w.kcal, 0);
+  const credit = workoutCredit(burnt);
+  const t = rest && C.addWorkout(rest, credit);
+  const go = (n) => { day = C.addDays(day, n); render(); };
+  return [
+    h('header', { class: 'day' },
+      h('button', { 'aria-label': 'Previous day', onclick: () => go(-1) }, chevron('M15 5l-7 7 7 7')),
+      h('h1', {}, dayTitle()),
+      h('button', { 'aria-label': 'Next day', disabled: day >= today, onclick: () => go(1) }, chevron('M9 5l7 7-7 7'))),
+    yesterdayCard(),
+    h('section', { class: 'card', 'aria-label': 'Calories and macronutrients' },
+      h('div', { class: 'today' },
+        calorieRing(total.kcal, t?.kcal),
+        h('div', { class: 'macros' },
+          macroBar('protein', 'Protein', total.protein, t?.protein),
+          macroBar('carbs', 'Carbs', total.carbs, t?.carbs),
+          macroBar('fat', 'Fat', total.fat, t?.fat))),
+      t && burnt > 0 && h('p', { class: 'goal-sum' }, 'Goal: ', h('b', {}, C.fmt(rest.kcal, 0)), ' + ', h('b', {}, C.fmt(credit, 0)), ' workout',
+        !learned()?.learned && h('small', {}, `Half of ${C.fmt(burnt, 0)} counts while the app is learning`)),
+      h('details', {}, h('summary', {}, 'All nutrients'), nutrientTable(total))),
+    !t && h('button', { class: 'btn plain', onclick: goalsSheet }, 'Set up my daily goals'),
+    h('div', { class: 'three actions' },
+      h('button', { class: 'btn food', onclick: addFood }, 'Add food'),
+      h('button', { class: 'btn workout', onclick: () => workoutSheet() }, 'Add workout'),
+      h('button', { class: 'btn weight', onclick: () => weightSheet() }, 'Add weight')),
+    weightCard(),
+    h('section', { class: 'stack' }, C.MOMENTS.map((m) => {
+      const rows = entries.filter((e) => e.moment === m);
+      if (!rows.length) return null;
+      const kcal = C.sum(rows.map((e) => e.nutrients)).kcal;
+      return h('div', {},
+        h('div', { class: 'moment-head' }, h('h2', {}, m),
+          h('span', { class: 'muted' }, `${C.fmt(kcal, 0)} kcal`)),
+        h('div', { class: 'list' }, rows.map((e) =>
+          itemRow(e.name, C.amountText(e.qty, e.unitLabel), `${C.fmt(e.nutrients.kcal, 0)} kcal`, () => editEntry(e)))));
+    }),
+    workouts.length > 0 && h('div', {},
+      h('div', { class: 'moment-head' }, h('h2', {}, 'Workouts'), h('span', { class: 'muted' }, `${C.fmt(burnt, 0)} kcal`)),
+      h('div', { class: 'list' }, workouts.map((w) => itemRow(w.name || 'Workout', 'Active calories', `${C.fmt(w.kcal, 0)} kcal`, () => workoutSheet(w)))))),
+    entries.length > 0 ? dayComplete() : h('p', { class: 'muted center' }, 'Nothing logged on this day yet.'),
+  ];
+}
+
+// Only complete days teach the app what this body burns.
+const markDay = (date, complete) => save(() => db.put('days', { date, complete }));
+function dayComplete() {
+  if (state.days.get(day)?.complete) {
+    return h('div', { class: 'card row' }, h('span', {}, h('b', {}, '✓ Day complete'), h('small', { style: 'display:block' }, 'You can still change this day.')),
+      h('button', { class: 'text-btn', onclick: () => markDay(day, false) }, 'Undo'));
+  }
+  return h('div', { class: 'stack' },
+    h('button', { class: 'btn plain', onclick: () => markDay(day, true) }, 'Day complete'),
+    h('p', { class: 'muted center' }, 'Tap this when you have logged everything you ate and your workouts.'));
+}
+function yesterdayCard() {
+  const date = C.addDays(today, -1);
+  const eaten = [...state.log.values()].filter((e) => e.date === date);
+  if (day !== today || !eaten.length || state.days.has(date)) return null;
+  return h('section', { class: 'card stack', 'aria-label': 'Yesterday' },
+    h('div', {}, h('h2', {}, 'Was yesterday complete?'), h('p', { class: 'muted' }, `You logged ${C.fmt(C.sum(eaten.map((e) => e.nutrients)).kcal, 0)} kcal.`)),
+    h('div', { class: 'three' },
+      h('button', { class: 'text-btn', onclick: () => markDay(date, true) }, 'Yes'),
+      h('button', { class: 'text-btn', onclick: () => markDay(date, false) }, 'No'),
+      h('button', { class: 'text-btn', onclick: () => { day = date; render(); } }, 'View')));
+}
+
+function workoutSheet(w) {
+  const forDay = w?.date || day;
+  const kcal = numInput(w?.kcal, { autofocus: true, placeholder: 'kcal' });
+  const name = h('input', { type: 'text', autocomplete: 'off', placeholder: 'optional', value: w?.name || '' });
+  const err = h('p', { class: 'error', role: 'alert' });
+  sheet(w ? 'Edit workout' : 'Add workout', (close) => [
+    h('div', { class: 'fields' },
+      field('Active calories', kcal, 'Use the active calories from your watch, not the total. The total includes what you burn at rest, and that is already in your baseline.'),
+      field('Name', name)),
+    err,
+    w && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+      if (await save(() => db.remove('workouts', w.id))) { close(); toast('Workout removed', { label: 'Undo', run: () => save(() => db.put('workouts', w)) }); }
+    } }, 'Remove workout'),
+  ], {
+    label: w ? 'Save' : 'Add',
+    run: async (close) => {
+      const v = C.parseNum(kcal.value);
+      if (!(v >= 1 && v <= 5000)) return void (err.textContent = 'Enter the calories, between 1 and 5,000.');
+      if (await save(() => db.put('workouts', { id: w?.id || newId(), created: w?.created || Date.now(), date: forDay, kcal: v, name: name.value.trim() }))) {
+        close();
+        if (!w) toast(targets() ? `Workout added: ${C.fmt(workoutCredit(v), 0)} kcal extra for this day` : 'Workout added');
+      }
+    },
+  });
+}
+
+function forecastText() {
+  const goal = profile()?.goalWeight;
+  if (!goal) return 'Set up your daily goals to see when you could reach your goal weight.';
+  const planned = ((learned().kcal - targets().kcal) * 7) / C.KCAL_PER_KG;
+  const f = C.goalForecast([...state.weights.values()], goal, planned, today);
+  const pace = f.pace && `${C.fmt(f.pace, 2)} kg a week`;
+  if (f.status === 'reached') return `You have reached your goal of ${C.fmt(goal)} kg.`;
+  if (f.status === 'not-losing') return f.basis === 'plan' ? 'Your daily goals are set to keep your weight, so there is no goal date.' : 'Your weight did not go down in the last 4 weeks, so there is no goal date yet.';
+  const why = f.basis === 'plan' ? `with your planned pace of ${pace}. After about 2 weeks of weigh-ins this uses your real pace.` : `at your pace of the last 4 weeks (${pace}).`;
+  if (f.status === 'far') return `Reaching ${C.fmt(goal)} kg takes more than 2 years ${why}`;
+  return [`You reach ${C.fmt(goal)} kg around `, h('b', {}, new Date(f.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })), ` ${why}`];
+}
+
+function weightCard() {
+  const weights = [...state.weights.values()];
+  const goal = profile()?.goalWeight;
+  const head = h('h2', {}, 'Weight');
+  if (!weights.length) {
+    return h('section', { class: 'card' }, head, h('p', { class: 'empty' }, 'Add your first weigh-in to start the chart.'));
+  }
+  const { el, pts } = weightChart(weights, goal, range, today);
+  const change = pts.length > 1 ? pts.at(-1).trend - pts[0].trend : 0;
+  return h('section', { class: 'card' }, head,
+    h('div', { class: 'row' }, h('span', { class: 'weight-now' }, `${C.fmtFixed(latestWeight())} kg`),
+      pts.length > 1 && h('span', { class: 'muted' }, `Trend ${change > 0.05 ? '+' : change < -0.05 ? '−' : ''}${C.fmtFixed(Math.abs(change))} kg`)),
+    h('p', { class: 'forecast' }, forecastText()),
+    h('div', { style: 'margin-top:12px' }, segmented('Period', [[30, '1 month'], [90, '3 months'], [0, 'All']], range, (v) => { range = v; render(); })),
+    el,
+    h('div', { class: 'row' },
+      h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'key-weigh' }), 'Weigh-in'), h('span', {}, h('i', { class: 'key-line' }), 'Trend')),
+      h('button', { class: 'text-btn', onclick: weightList }, 'All weigh-ins')));
+}
+
+function weightSheet(existing) {
+  const date = h('input', { type: 'date', value: existing?.date || day, max: today });
+  const kg = numInput(existing?.kg, { autofocus: true });
+  const err = h('p', { class: 'error', role: 'alert' });
+  return sheet(existing ? 'Edit weight' : 'Add weight', (close) => [
+    h('div', { class: 'fields' }, field('Weight (kg)', kg), field('Date', date)), err,
+    existing && h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (await save(() => db.remove('weights', existing.date))) close(); } }, 'Delete weigh-in'),
+  ], {
+    label: 'Save',
+    run: async (close) => {
+      const v = C.parseNum(kg.value);
+      if (!(v >= 30 && v <= 400)) return void (err.textContent = 'Enter a weight between 30 and 400 kg.');
+      if (!date.value || date.value > today) return void (err.textContent = 'Choose today or an earlier date.');
+      const ok = await save(async () => {
+        await db.put('weights', { date: date.value, kg: v });
+        if (existing && existing.date !== date.value) await db.remove('weights', existing.date);
+      });
+      if (ok) { close(); toast('Weight saved'); }
+    },
+  });
+}
+
+function weightList() {
+  sheet('Weigh-ins', (close) => {
+    const rows = C.weightTrend([...state.weights.values()]).reverse();
+    return h('div', { class: 'list' }, rows.map((w) => itemRow(shortDate(w.date, true), `Trend ${C.fmtFixed(w.trend)} kg`, `${C.fmtFixed(w.kg)} kg`,
+      () => { close(); weightSheet(state.weights.get(w.date)); })));
+  });
+}
+
+// ---------- Adding food to a day
+function addFood() {
+  let moment = C.momentForHour(new Date().getHours());
+  const forDay = day;
+  picker({
+    title: 'Add food', withMeals: true,
+    top: segmented('Eating moment', C.MOMENTS.map((m) => [m, m]), moment, (m) => { moment = m; }),
+    onpick: (kind, item, closePicker) => amountSheet(kind, item, {
+      label: 'Add',
+      run: async (qty, unit) => {
+        const ok = await save(() => db.put('log', {
+          id: newId(), created: Date.now(), date: forDay, moment, kind, refId: item.id, name: item.name,
+          qty, unitLabel: unit.label, nutrients: C.scale(unit.nutrients, qty),
+        }));
+        if (ok) { closePicker(); toast(`${item.name} added to ${moment.toLowerCase()}`); }
+        return ok;
+      },
+    }),
+  });
+}
+
+// Searchable list of foods (and meals). Recently eaten items come first.
+function picker({ title, withMeals, top, onpick }) {
+  const recent = new Map();
+  for (const e of state.log.values()) recent.set(e.refId, Math.max(recent.get(e.refId) || 0, e.created));
+  let filter = 'all';
+  const list = h('div', { class: 'stack' });
+  sheet(title, (close) => {
+    const q = h('input', { type: 'search', class: 'search', placeholder: withMeals ? 'Search foods and meals' : 'Search foods', 'aria-label': 'Search', oninput: () => draw(), onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); q.blur(); } } });
+    const draw = () => {
+      const items = [
+        ...(filter !== 'meals' ? [...state.foods.values()].map((x) => ['food', x]) : []),
+        ...(withMeals && filter !== 'foods' ? [...state.meals.values()].map((x) => ['meal', x]) : []),
+      ].filter(([, x]) => matches(x, q.value))
+        .sort(([, a], [, b]) => (recent.get(b.id) || 0) - (recent.get(a.id) || 0) || byName(a, b));
+      list.replaceChildren(
+        items.length
+          ? h('div', { class: 'list' }, items.map(([kind, x]) => (kind === 'food' ? foodRow : mealRow)(x, () => onpick(kind, x, close))))
+          : h('p', { class: 'empty' }, q.value ? 'Nothing found.' : filter === 'meals' ? 'You have no meals yet. Create them on the Meals tab.' : 'Your database is still empty. Create your first food below.'),
+        ...(filter === 'meals' ? [] : [h('button', { type: 'button', class: 'btn plain', onclick: () => foodSheet(null, q.value.trim(), (f) => { draw(); onpick('food', f, close); }) },
+          q.value.trim() ? `Create “${q.value.trim()}”` : 'Create new food')]));
+    };
+    draw();
+    return [top, q, withMeals && segmented('Show', [['all', 'All'], ['foods', 'Foods'], ['meals', 'Meals']], 'all', (v) => { filter = v; draw(); }), list];
+  });
+}
+
+function amountSheet(kind, item, action, startAmount) {
+  const units = C.unitsFor(kind, item, state.foods);
+  let unit = startAmount ? units.find((u) => u.id === 'base') : units[0];
+  const qty = numInput(startAmount ?? unit.start, { 'aria-label': 'Amount', oninput: () => draw(), onfocus: () => qty.select() });
+  const preview = h('div', { class: 'card' });
+  const err = h('p', { class: 'error', role: 'alert' });
+  const draw = () => {
+    const n = C.parseNum(qty.value);
+    preview.replaceChildren(nutrientTable(C.scale(unit.nutrients, n > 0 ? n : 0)));
+  };
+  const text = (u) => (u.id === 'portion' ? `${u.label} (${C.fmt(u.size)} ${item.unit})` : u.id === 'serving' ? `serving (${C.fmt(u.size, 0)} g)` : u.id === 'base' ? (u.label === 'g' ? 'grams' : 'ml') : u.label);
+  sheet(item.name, () => {
+    draw();
+    const unitEl = select(units.map((u) => [u.id, text(u)]), unit.id, (id) => {
+      unit = units.find((u) => u.id === id);
+      qty.value = unit.start;
+      draw();
+    });
+    unitEl.setAttribute('aria-label', 'Unit');
+    return [h('div', { class: 'amount' }, qty, unitEl), err, preview];
+  }, {
+    label: action.label,
+    run: async (close) => {
+      const n = C.parseNum(qty.value);
+      if (!(n > 0 && n <= 100000)) return void (err.textContent = 'Enter an amount above 0.');
+      if ((await action.run(n, unit)) !== false) close();
+    },
+  });
+}
+
+// The entry keeps the nutrients from when it was logged; a new amount scales them.
+function editEntry(e) {
+  let moment = e.moment;
+  const preview = h('div', { class: 'card' });
+  const scaled = () => { const n = C.parseNum(qty.value); return C.scale(e.nutrients, n > 0 ? n / e.qty : 0); };
+  const qty = numInput(e.qty, { oninput: () => preview.replaceChildren(nutrientTable(scaled())) });
+  const err = h('p', { class: 'error', role: 'alert' });
+  preview.append(nutrientTable(e.nutrients));
+  sheet(e.name, (close) => [
+    segmented('Eating moment', C.MOMENTS.map((m) => [m, m]), moment, (m) => { moment = m; }),
+    h('div', { class: 'fields' }, field(`Amount (${e.unitLabel})`, qty)), err, preview,
+    h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+      if (await save(() => db.remove('log', e.id))) { close(); toast(`${e.name} removed`, { label: 'Undo', run: () => save(() => db.put('log', e)) }); }
+    } }, 'Remove from this day'),
+  ], {
+    label: 'Save',
+    run: async (close) => {
+      const n = C.parseNum(qty.value);
+      if (!(n > 0 && n <= 100000)) return void (err.textContent = 'Enter an amount above 0.');
+      if (await save(() => db.put('log', { ...e, moment, qty: n, nutrients: scaled() }))) close();
+    },
+  });
+}
+
+// ---------- Foods and meals tabs
+function library(store, title, addLabel, emptyText, row, edit) {
+  const list = h('div');
+  const items = [...state[store].values()].sort(byName);
+  const draw = () => {
+    const found = items.filter((x) => matches(x, search[store]));
+    list.replaceChildren(found.length
+      ? h('div', { class: 'list' }, found.map((x) => row(x, () => edit(x))))
+      : h('p', { class: 'empty' }, items.length ? 'Nothing found.' : emptyText));
+  };
+  draw();
+  return [
+    h('h1', {}, title),
+    h('button', { class: 'btn', onclick: () => edit(null) }, addLabel),
+    items.length > 0 && h('input', { type: 'search', class: 'search', placeholder: 'Search', 'aria-label': `Search ${title.toLowerCase()}`, value: search[store], oninput: (e) => { search[store] = e.target.value; draw(); } }),
+    list,
+  ];
+}
+
+function foodSheet(food, name = '', onsaved) {
+  let unit = food?.unit || 'g';
+  const err = h('p', { class: 'error', role: 'alert' });
+  const nameEl = h('input', { type: 'text', autocomplete: 'off', value: food?.name || name });
+  const required = ['kcal', 'fat', 'carbs', 'protein'];
+  const inputs = Object.fromEntries(C.NUTRIENTS.map((n) => [n.key, numInput(food?.[n.key], required.includes(n.key) ? {} : { placeholder: 'optional' })]));
+  const pName = h('input', { type: 'text', autocomplete: 'off', placeholder: 'e.g. slice', value: food?.portionName || '' });
+  const pSize = numInput(food?.portionSize, { placeholder: 'e.g. 35' });
+  const wide = (el) => { el.classList.add('wide'); return el; };
+  sheet(food ? 'Edit food' : 'New food', (close) => [
+    h('div', { class: 'fields' }, wide(field('Name', nameEl))),
+    segmented('Values are per', [['g', 'Per 100 g'], ['ml', 'Per 100 ml']], unit, (u) => { unit = u; }),
+    h('div', { class: 'fields' }, C.NUTRIENTS.map((n) => {
+      const f = field(`${n.label} (${n.unit})`, inputs[n.key]);
+      if (n.sub) f.classList.add('sub');
+      return f;
+    })),
+    h('h2', {}, 'Portion (optional)'),
+    h('div', { class: 'fields' }, field('Portion name', pName), field('Portion size (g/ml)', pSize)),
+    err,
+    food && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+      const used = [...state.meals.values()].filter((m) => m.items.some((i) => i.foodId === food.id));
+      if (used.length) return void (err.textContent = `Used in ${used.map((m) => m.name).join(', ')}. Remove it there first.`);
+      if (await ask(`Delete ${food.name}? Days where you already logged it stay the same.`, 'Delete food') && await save(() => db.remove('foods', food.id))) close();
+    } }, 'Delete food'),
+  ], {
+    label: 'Save',
+    run: async (close) => {
+      const f = { id: food?.id || newId(), name: nameEl.value.trim(), unit, portionName: pName.value.trim(), portionSize: C.parseNum(pSize.value) };
+      for (const n of C.NUTRIENTS) f[n.key] = C.parseNum(inputs[n.key].value);
+      const problem = C.validateFood(f);
+      if (problem) { err.textContent = problem; err.scrollIntoView({ block: 'center' }); return; }
+      for (const n of C.NUTRIENTS) f[n.key] ??= 0;
+      if (await save(() => db.put('foods', f))) { close(); if (onsaved) onsaved(f); else toast('Food saved'); }
+    },
+  });
+}
+
+function mealSheet(meal) {
+  const items = (meal?.items || []).map((i) => ({ ...i }));
+  const err = h('p', { class: 'error', role: 'alert' });
+  const nameEl = h('input', { type: 'text', autocomplete: 'off', value: meal?.name || '' });
+  const servings = numInput(meal?.servings ?? 1, { oninput: () => draw() });
+  const cooked = numInput(meal?.cookedWeight, { placeholder: 'optional', oninput: () => draw() });
+  const list = h('div', { class: 'stack' });
+  const totals = h('div', { class: 'card' });
+  const read = () => ({ items, servings: C.parseNum(servings.value), cookedWeight: C.parseNum(cooked.value) });
+  const draw = () => {
+    const m = read();
+    list.replaceChildren(items.length
+      ? h('div', { class: 'list' }, items.map((i) => {
+        const f = state.foods.get(i.foodId);
+        return h('div', { class: 'item' },
+          h('button', { type: 'button', style: 'flex:1;min-width:0;text-align:left;padding:0', onclick: () => amountSheet('food', f, { label: 'Save', run: (q, u) => { i.amount = q * u.size; draw(); } }, i.amount) },
+            f.name, h('small', {}, `${C.fmt(i.amount)} ${f.unit}, ${C.fmt(C.foodNutrients(f, i.amount).kcal, 0)} kcal`)),
+          h('button', { type: 'button', class: 'text-btn', 'aria-label': `Remove ${f.name}`, onclick: () => { items.splice(items.indexOf(i), 1); draw(); } }, 'Remove'));
+      }))
+      : h('p', { class: 'empty' }, 'No ingredients yet.'));
+    const valid = { ...m, servings: m.servings > 0 ? m.servings : 1, cookedWeight: m.cookedWeight > 0 ? m.cookedWeight : null };
+    const t = C.mealTotals(valid, state.foods);
+    totals.replaceChildren(h('h2', {}, 'Per serving'),
+      h('p', { class: 'muted' }, `${C.fmt(t.weight / valid.servings, 0)} g. The whole meal is ${C.fmt(t.total.kcal, 0)} kcal and ${C.fmt(t.weight, 0)} g.`), nutrientTable(t.perServing));
+  };
+  sheet(meal ? 'Edit meal' : 'New meal', (close) => {
+    draw();
+    const nameField = field('Name', nameEl); nameField.classList.add('wide');
+    return [
+      h('div', { class: 'fields' }, nameField, field('Servings it makes', servings)),
+      h('h2', {}, 'Ingredients'), list,
+      h('button', { type: 'button', class: 'btn plain', onclick: () => picker({
+        title: 'Add ingredient',
+        onpick: (_, f, closePicker) => amountSheet('food', f, { label: 'Add', run: (q, u) => {
+          items.push({ foodId: f.id, amount: q * u.size }); draw(); closePicker();
+        } }),
+      }) }, 'Add ingredient'),
+      h('div', { class: 'fields' }, field('Cooked weight (g)', cooked, 'Weigh the finished dish if you want to log it in grams. Otherwise the raw ingredient weights are added up.')),
+      err, totals,
+      meal && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+        if (await ask(`Delete ${meal.name}? Days where you already logged it stay the same.`, 'Delete meal') && await save(() => db.remove('meals', meal.id))) close();
+      } }, 'Delete meal'),
+    ];
+  }, {
+    label: 'Save',
+    run: async (close) => {
+      const m = { ...read(), id: meal?.id || newId(), name: nameEl.value.trim() };
+      const problem = !m.name ? 'Give the meal a name.'
+        : !(m.servings > 0) ? 'Servings must be more than 0.'
+          : !items.length ? 'Add at least one ingredient.'
+            : m.cookedWeight !== null && !(m.cookedWeight > 0) ? 'Weight after cooking must be more than 0.' : null;
+      if (problem) { err.textContent = problem; err.scrollIntoView({ block: 'center' }); return; }
+      if (await save(() => db.put('meals', m))) { close(); toast('Meal saved'); }
+    },
+  });
+}
+
+// ---------- Settings
+function settings() {
+  const t = targets(), calc = calculated();
+  const lastBackup = state.settings.get('lastBackup')?.date;
+  return [
+    h('h1', {}, 'Settings'),
+    h('section', { class: 'card stack' }, h('h2', {}, 'Daily goals'),
+      t ? valueTable([['Calories', C.fmt(t.kcal, 0), 'kcal'], ['Protein', C.fmt(t.protein, 0), 'g'], ['Carbs', C.fmt(t.carbs, 0), 'g'], ['Fat', C.fmt(t.fat, 0), 'g']])
+        : h('p', { class: 'muted' }, 'Fill in your details and the app estimates your daily goals.'),
+      t && h('p', { class: 'muted' }, 'For a day without a workout. Workout calories are added on the day itself.'),
+      t && custom() && h('p', { class: 'muted' }, 'You adjusted these goals yourself, so they stay fixed.'),
+      t && !custom() && calc.reached && h('p', { class: 'muted' }, 'You are at or below your goal weight, so this is what you need to stay there.'),
+      t && !custom() && calc.limited && h('p', { class: 'muted' }, 'Your chosen pace would go below the minimum this app suggests, so expect to lose weight more slowly.'),
+      h('button', { class: 'btn plain', onclick: goalsSheet }, profile() ? 'Edit my details' : 'Set up my daily goals'),
+      t && h('button', { class: 'btn plain', onclick: customSheet }, 'Adjust goals myself'),
+      custom() && calc && h('button', { class: 'btn plain', onclick: () => save(() => db.remove('settings', 'customTargets')) }, 'Go back to calculated goals')),
+    learned() && baselineCard(),
+    !preview && h('section', { class: 'card stack' }, h('h2', {}, 'Backup'),
+      h('p', { class: 'muted' }, 'Your data is only on this iPhone. If you remove the app or lose the phone, a backup file is the only way to get it back. Save it in iCloud Drive, for example.'),
+      h('p', { class: 'muted' }, lastBackup ? `Last backup: ${shortDate(lastBackup, true)}` : 'No backup made yet.'),
+      h('button', { class: 'btn plain', onclick: exportBackup }, 'Save backup'),
+      h('button', { class: 'btn plain', onclick: importBackup }, 'Restore backup')),
+    h('p', { class: 'muted' }, 'Goals are estimates for healthy adults, not medical advice. Ask a doctor or dietitian if you are pregnant, breastfeeding or have a medical condition.'),
+  ];
+}
+
+function baselineCard() {
+  const l = learned(), need = C.LEARN.minComplete;
+  return h('section', { class: 'card stack' }, h('h2', {}, 'Your baseline'),
+    h('div', {}, h('p', { class: 'weight-now' }, `${C.fmt(l.kcal, 0)} kcal`), h('p', { class: 'muted' }, 'Burnt on a day without a workout')),
+    l.learned
+      ? h('p', { class: 'muted' }, `Learned from your food, weight and workouts on ${l.days} complete days${l.until ? ` up to ${shortDate(l.until, true)}` : ' in the last 4 weeks'}.`)
+      : [h('p', {}, h('b', {}, 'Still learning. '), l.needsWeighIns ? `You have ${l.days} complete days, but too few weigh-ins. Add at least ${C.LEARN.minWeighIns}, spread over 2 weeks.` : `${l.days} of ${need} complete days in the last 4 weeks.`),
+        h('div', { class: 'track learn', 'aria-hidden': 'true' }, h('div', { style: `width:${Math.min(100, (l.days / need) * 100)}%` })),
+        h('p', { class: 'muted' }, 'Until then this is a cautious estimate, and half of your workout calories count.')]);
+}
+
+function goalsSheet() {
+  const p = profile() || {};
+  const year = new Date().getFullYear();
+  const hasWeight = latestWeight() != null;
+  const sex = select([['', 'Choose'], ['female', 'Female'], ['male', 'Male']], p.sex || '');
+  const born = numInput(p.birthYear, { inputmode: 'numeric' });
+  const height = numInput(p.height);
+  const weight = numInput(latestWeight());
+  const goal = numInput(p.goalWeight);
+  const pace = select(C.PACES.map((x) => [x, x ? `${x} kg` : 'None']), p.pace ?? 0.5);
+  const err = h('p', { class: 'error', role: 'alert' });
+  sheet('My details', () => [
+    h('div', { class: 'fields' }, field('Sex', sex), field('Year of birth', born), field('Height (cm)', height),
+      !hasWeight && field('Current weight (kg)', weight), field('Goal weight (kg)', goal), field('Loss per week', pace)),
+    err,
+    custom() && h('p', { class: 'muted' }, 'Saving replaces the goals you adjusted yourself with calculated ones.'),
+  ], {
+    label: 'Save',
+    run: async (close) => {
+      const n = { id: 'profile', sex: sex.value, birthYear: C.parseNum(born.value), height: C.parseNum(height.value), goalWeight: C.parseNum(goal.value), pace: Number(pace.value) };
+      const kg = hasWeight ? latestWeight() : C.parseNum(weight.value);
+      const min = C.healthyMinWeight(n.height);
+      const problem = !n.sex ? 'Choose the sex the formula should use.'
+        : !(Number.isInteger(n.birthYear) && n.birthYear > year - 110) || n.birthYear > year ? 'Enter your year of birth, for example 1985.'
+          : year - n.birthYear < 18 ? 'The formula only works for adults (18 and over).'
+            : !(n.height >= 120 && n.height <= 230) ? 'Enter your height in cm, between 120 and 230.'
+              : !(kg >= 30 && kg <= 400) ? 'Enter your current weight in kg, between 30 and 400.'
+                : !(n.goalWeight <= 400) || n.goalWeight === null ? 'Enter your goal weight in kg.'
+                  : n.goalWeight < min ? `For your height, a goal below ${C.fmt(Math.ceil(min * 10) / 10)} kg is underweight. Choose a higher goal.` : null;
+      if (problem) { err.textContent = problem; err.scrollIntoView({ block: 'center' }); return; }
+      const ok = await save(async () => {
+        await db.put('settings', n);
+        if (!hasWeight) await db.put('weights', { date: today, kg });
+        if (custom()) await db.remove('settings', 'customTargets');
+      });
+      if (ok) { close(); toast(`Your daily goal is ${C.fmt(targets().kcal, 0)} kcal`); }
+    },
+  });
+}
+
+function customSheet() {
+  const t = targets();
+  const inputs = { kcal: numInput(t.kcal), protein: numInput(t.protein), carbs: numInput(t.carbs), fat: numInput(t.fat) };
+  const err = h('p', { class: 'error', role: 'alert' });
+  sheet('Adjust goals', () => [h('div', { class: 'fields' },
+    field('Calories (kcal)', inputs.kcal), field('Protein (g)', inputs.protein), field('Carbs (g)', inputs.carbs), field('Fat (g)', inputs.fat)), err], {
+    label: 'Save',
+    run: async (close) => {
+      const v = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, C.parseNum(el.value)]));
+      if (!Object.values(v).every((x) => x > 0)) return void (err.textContent = 'Fill in all four goals with a number above 0.');
+      if (await save(() => db.put('settings', { id: 'customTargets', ...v }))) close();
+    },
+  });
+}
+
+async function exportBackup() {
+  const name = `nutrition-backup-${today}.json`;
+  const text = JSON.stringify({ app: 'nutrition-tracker', version: C.BACKUP_VERSION, ...db.dump() });
+  const file = new File([text], name, { type: 'application/json' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+    else {
+      const a = h('a', { href: URL.createObjectURL(file), download: name });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('The backup could not be saved.');
+    return;
+  }
+  await save(() => db.put('settings', { id: 'lastBackup', date: today }));
+}
+
+function importBackup() {
+  const input = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+  // iOS needs the input to be on the page while the file picker is open.
+  document.querySelectorAll('input[type=file]').forEach((x) => x.remove());
+  document.body.append(input);
+  input.addEventListener('change', async () => {
+    let data;
+    try { data = JSON.parse(await input.files[0].text()); } catch { data = null; }
+    input.remove();
+    data = C.upgradeBackup(data);
+    const problem = C.checkBackup(data);
+    if (problem) return toast(problem);
+    const question = `Replace everything in the app with this backup? It has ${plural(data.foods.length, 'food')}, ${plural(data.meals.length, 'meal')}, ${plural(data.log.length, 'log entry').replace('entrys', 'entries')} and ${plural(data.weights.length, 'weigh-in')}.`;
+    if (await ask(question, 'Replace everything') && await save(() => db.replaceAll(data))) toast('Backup restored');
+  });
+  input.click();
+}
+
+// ---------- Start
+const ICONS = {
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+  foods: 'M12 7c-4-3-8 0-7 5 1 4 3 8 5 8 1 0 1-.5 2-.5s1 .5 2 .5c2 0 4-4 5-8 1-5-3-8-7-5zM12 7c0-2 1-4 3-4',
+  meals: 'M4 11h16a8 8 0 01-16 0zM8 4v3M12 3v4M16 4v3M8 20h8',
+  settings: 'M4 7h8M18 7h2M4 17h2M12 17h8M15 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM9 14.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z',
+};
+const SCREENS = {
+  home,
+  foods: () => library('foods', 'Foods', 'New food', 'Add the foods you eat, with the values from the label.', foodRow, foodSheet),
+  meals: () => library('meals', 'Meals', 'New meal', 'Combine foods into a meal. The nutrients are calculated for you.', mealRow, mealSheet),
+  settings,
+};
+
+function render() {
+  learnedMemo = undefined;
+  const main = document.getElementById('main');
+  const open = main.querySelector('details')?.open;
+  main.replaceChildren(...[preview?.banner(render), SCREENS[tab]()].flat().filter(Boolean));
+  if (open && tab === 'home') main.querySelector('details').open = true;
+  document.getElementById('tabs').replaceChildren(...Object.keys(SCREENS).map((t) =>
+    h('button', { 'aria-current': t === tab ? 'page' : null, onclick: () => { tab = t; render(); scrollTo(0, 0); } },
+      s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[t] })), t[0].toUpperCase() + t.slice(1))));
+}
+
+// The app can stay open overnight: move along to the new day.
+document.addEventListener('visibilitychange', () => {
+  const now = C.dateKey();
+  if (document.hidden || now === today) return;
+  if (day === today) day = now;
+  today = now;
+  render();
+});
+
+try {
+  if (preview) await preview.start(); else await db.open();
+  render();
+  if (!preview) navigator.storage?.persist?.().catch(console.error); // ask the phone not to clear the data
+} catch (e) {
+  console.error(e);
+  document.getElementById('main').append(h('p', {}, 'The database could not be opened. Close the app and open it again. If you are in a private Safari tab, use a normal one.'));
+}
+if (!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+</script>
+</body>
+</html>
